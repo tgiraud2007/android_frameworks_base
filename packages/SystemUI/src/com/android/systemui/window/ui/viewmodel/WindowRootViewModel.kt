@@ -27,7 +27,6 @@ import com.android.systemui.keyguard.shared.model.KeyguardState.DOZING
 import com.android.systemui.keyguard.ui.transitions.GlanceableHubTransition
 import com.android.systemui.keyguard.ui.transitions.PrimaryBouncerTransition
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
-import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
 import com.android.systemui.wallpapers.domain.interactor.WallpaperInteractor
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import dagger.assisted.AssistedFactory
@@ -109,9 +108,10 @@ constructor(
         wallpaperInteractor.wallpaperSupportsAmbientMode.flatMapLatest {
             wallpaperSupportsAmbientMode ->
             if (wallpaperSupportsAmbientMode) {
-                anyOf(
+                merge(
                         keyguardTransitionInteractor.isFinishedIn(AOD),
                         keyguardTransitionInteractor.isFinishedIn(DOZING),
+                        keyguardInteractor.isPulsing,
                     )
                     .transform { if (it) emit(Unit) }
                     .onStart { emit(Unit) }
