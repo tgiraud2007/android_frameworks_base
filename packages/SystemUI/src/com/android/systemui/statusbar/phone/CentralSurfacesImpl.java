@@ -2392,16 +2392,11 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
             mScrimController.legacyTransitionTo(ScrimState.BRIGHTNESS_MIRROR);
         } else if (mState == StatusBarState.SHADE_LOCKED) {
             mScrimController.legacyTransitionTo(ScrimState.SHADE_LOCKED);
+        } else if (mDozeServiceHost.hasPendingScreenOffCallback()) {
+            mScrimController.legacyTransitionTo(ScrimState.OFF, mPendingScreenOffScrimCallback);
         } else if (mDozeServiceHost.isPulsing()) {
             mScrimController.legacyTransitionTo(ScrimState.PULSING,
                     mDozeScrimController.getScrimCallback());
-        } else if (mDozeServiceHost.hasPendingScreenOffCallback()) {
-            mScrimController.legacyTransitionTo(ScrimState.OFF, new ScrimController.Callback() {
-                @Override
-                public void onFinished() {
-                    mDozeServiceHost.executePendingScreenOffCallback();
-                }
-            });
         } else if (mDozing && !unlocking) {
             mScrimController.legacyTransitionTo(ScrimState.AOD);
             // This will cancel the keyguardFadingAway animation if it is running. We need to do
@@ -2558,6 +2553,14 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
             onFinished();
         }
     };
+
+    private final ScrimController.Callback mPendingScreenOffScrimCallback =
+            new ScrimController.Callback() {
+                @Override
+                public void onFinished() {
+                    mDozeServiceHost.executePendingScreenOffCallback();
+                }
+            };
 
     private final DeviceProvisionedListener mUserSetupObserver = new DeviceProvisionedListener() {
         @Override

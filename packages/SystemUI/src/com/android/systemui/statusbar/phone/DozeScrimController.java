@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.phone;
 
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.os.Handler;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -26,6 +27,8 @@ import com.android.systemui.doze.DozeLog;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
+
+import java.util.function.Consumer;
 
 import javax.inject.Inject;
 
@@ -41,6 +44,9 @@ public class DozeScrimController implements StateListener {
     private boolean mDozing;
     private DozeHost.PulseCallback mPulseCallback;
     private int mPulseReason;
+    private boolean mFadingOut;
+    @Nullable private Consumer<Runnable> mPulseOutHandler;
+    @Nullable private Runnable mCancelPulseOutHandler;
 
     private final ScrimController.Callback mScrimCallback = new ScrimController.Callback() {
         @Override
@@ -82,7 +88,9 @@ public class DozeScrimController implements StateListener {
          */
         @Override
         public void onCancelled() {
-            pulseFinished();
+            if (!mFadingOut) {
+                pulseFinished();
+            }
         }
     };
 
@@ -163,8 +171,22 @@ public class DozeScrimController implements StateListener {
         return mDozing;
     }
 
+    public void setPulseOutHandlers(
+            @Nullable Consumer<Runnable> pulseOutHandler,
+            @Nullable Runnable cancelPulseOutHandler) {
+        mPulseOutHandler = pulseOutHandler;
+        mCancelPulseOutHandler = cancelPulseOutHandler;
+    }
+
     public void extendPulse() {
         mHandler.removeCallbacks(mPulseOut);
+        if (mFadingOut) {
+            mFadingOut = false;
+            if (mCancelPulseOutHandler != null) {
+                mCancelPulseOutHandler.run();
+            }
+            mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
+        }
     }
 
     /**
@@ -173,6 +195,12 @@ public class DozeScrimController implements StateListener {
     public void cancelPendingPulseTimeout() {
         mHandler.removeCallbacks(mPulseOut);
         mHandler.removeCallbacks(mPulseOutExtended);
+        if (mFadingOut) {
+            mFadingOut = false;
+            if (mCancelPulseOutHandler != null) {
+                mCancelPulseOutHandler.run();
+            }
+        }
     }
 
     private void cancelPulsing() {
@@ -180,11 +208,18 @@ public class DozeScrimController implements StateListener {
             mDozeLog.tracePulseEvent("cancel", mDozing, mPulseReason);
             mHandler.removeCallbacks(mPulseOut);
             mHandler.removeCallbacks(mPulseOutExtended);
+            if (mFadingOut) {
+                mFadingOut = false;
+                if (mCancelPulseOutHandler != null) {
+                    mCancelPulseOutHandler.run();
+                }
+            }
             pulseFinished();
         }
     }
 
     private void pulseFinished() {
+        mFadingOut = false;
         if (mPulseCallback != null) {
             mDozeLog.tracePulseFinish();
             mPulseCallback.onPulseFinished();
@@ -207,7 +242,18 @@ public class DozeScrimController implements StateListener {
             mHandler.removeCallbacks(mPulseOutExtended);
             mDozeLog.tracePulseEvent("out", mDozing, mPulseReason);
             if (!mDozing) return;
-            pulseFinished();
+            if (!mDozeParameters.getAlwaysOn()
+                    && !SceneContainerFlag.isEnabled()
+                    && mPulseOutHandler != null
+                    && mPulseCallback != null) {
+                mFadingOut = true;
+                mPulseOutHandler.accept(() -> {
+                    mFadingOut = false;
+                    pulseFinished();
+                });
+            } else {
+                pulseFinished();
+            }
         }
     };
 

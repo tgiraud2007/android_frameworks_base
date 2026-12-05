@@ -119,7 +119,13 @@ constructor(
                                     Edge.create(KeyguardState.GONE, KeyguardState.AOD),
                             ),
                             transitionInteractor.isInTransition(
+                                Edge.create(KeyguardState.GONE, KeyguardState.DOZING)
+                            ),
+                            transitionInteractor.isInTransition(
                                 Edge.create(KeyguardState.OCCLUDED, KeyguardState.AOD)
+                            ),
+                            transitionInteractor.isInTransition(
+                                Edge.create(KeyguardState.OCCLUDED, KeyguardState.DOZING)
                             ),
                         )
                         .flatMapLatest { isInTransition ->

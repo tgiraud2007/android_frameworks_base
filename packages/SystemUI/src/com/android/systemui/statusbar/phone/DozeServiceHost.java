@@ -165,6 +165,8 @@ public final class DozeServiceHost implements DozeHost {
         mBiometricUnlockControllerLazy = biometricUnlockControllerLazy;
         mAssistManagerLazy = assistManagerLazy;
         mDozeScrimController = dozeScrimController;
+        mDozeScrimController.setPulseOutHandlers(
+                this::preparePulseForGentleSleep, this::cancelGentleSleep);
         mKeyguardUpdateMonitor = keyguardUpdateMonitor;
         mPulseExpansionHandler = pulseExpansionHandler;
         mNotificationShadeWindowController = notificationShadeWindowController;
@@ -500,6 +502,16 @@ public final class DozeServiceHost implements DozeHost {
         mAodDimInteractor.setWallpaperDimAmount(scrimOpacity);
     }
 
+    private void preparePulseForGentleSleep(Runnable onDisplayOffCallback) {
+        if (mScrimController != null
+                && mScrimController.getState() == ScrimState.PULSING
+                && mCentralSurfaces != null) {
+            prepareForGentleSleep(onDisplayOffCallback);
+        } else {
+            onDisplayOffCallback.run();
+        }
+    }
+
     @Override
     public void prepareForGentleSleep(Runnable onDisplayOffCallback) {
         if (mPendingScreenOffCallback != null) {
@@ -552,9 +564,10 @@ public final class DozeServiceHost implements DozeHost {
         if (mPendingScreenOffCallback == null) {
             return;
         }
-        mPendingScreenOffCallback.run();
+        final Runnable callback = mPendingScreenOffCallback;
         mPendingScreenOffCallback = null;
         mHasPendingScreenOffCallbackChangeListener.onHasPendingScreenOffCallbackChanged(false);
+        callback.run();
     }
 
     boolean shouldAnimateWakeup() {

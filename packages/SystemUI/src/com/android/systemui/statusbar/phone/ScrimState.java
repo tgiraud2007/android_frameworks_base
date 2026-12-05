@@ -55,7 +55,10 @@ public enum ScrimState {
             if (previousState == AOD) {
                 mAnimateChange = false;
             } else {
-                mAnimationDuration = ScrimController.ANIMATION_DURATION_LONG;
+                mAnimateChange = true;
+                mAnimationDuration = previousState == PULSING
+                        ? mDozeParameters.getPulseOutDuration()
+                        : ScrimController.ANIMATION_DURATION_LONG;
             }
         }
 
