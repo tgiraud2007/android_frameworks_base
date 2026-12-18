@@ -19,6 +19,9 @@ package com.android.systemui.statusbar.phone;
 import static com.android.systemui.keyguard.WakefulnessLifecycle.WAKEFULNESS_AWAKE;
 import static com.android.systemui.keyguard.WakefulnessLifecycle.WAKEFULNESS_WAKING;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.annotation.NonNull;
 import android.content.Context;
 import android.graphics.Point;
@@ -28,8 +31,11 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.util.Log;
+import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
@@ -131,6 +137,18 @@ public final class DozeServiceHost implements DozeHost {
     private final AmbientDisplayConfiguration mAmbientDisplayConfiguration;
     private final AodDimInteractor mAodDimInteractor;
     private final SelectedUserInteractor mSelectedUserInteractor;
+    private static final Interpolator PULSE_OUT_INTERPOLATOR = new DecelerateInterpolator();
+    @Nullable private ValueAnimator mPulseOutAnimator;
+    @Nullable private Choreographer.FrameCallback mPulseOutCompleteCallback;
+    private int mPulseOutFadeGeneration;
+    private final WakefulnessLifecycle.Observer mWakefulnessObserver =
+            new WakefulnessLifecycle.Observer() {
+                @Override
+                public void onStartedWakingUp() {
+                    mDozeScrimController.cancelPendingPulseTimeout();
+                    cancelPulseOutFade();
+                }
+            };
 
     @Inject
     public DozeServiceHost(DozeLog dozeLog, PowerManager powerManager,
@@ -180,6 +198,9 @@ public final class DozeServiceHost implements DozeHost {
         mAmbientDisplayConfiguration = ambientDisplayConfiguration;
         mAodDimInteractor = aodDimInteractor;
         mSelectedUserInteractor = selectedUserInteractor;
+        mDozeScrimController.setPulseOutHandlers(
+                this::startPulseOutFade, this::cancelPulseOutFade);
+        mWakefulnessLifecycle.addObserver(mWakefulnessObserver);
     }
 
     // TODO: we should try to not pass status bar in here if we can avoid it.
@@ -268,6 +289,7 @@ public final class DozeServiceHost implements DozeHost {
     @Override
     public void startDozing() {
         if (!mDozingRequested) {
+            cancelPulseOutFade();
             mDozingRequested = true;
             updateDozing();
             startCollectingScreenOffFingerprintPulseEvents();
@@ -298,6 +320,10 @@ public final class DozeServiceHost implements DozeHost {
             dozing = false;
         }
 
+        if (!dozing) {
+            cancelPulseOutFade();
+        }
+
         for (Callback callback : mCallbacks) {
             callback.onDozingChanged(dozing);
         }
@@ -323,6 +349,7 @@ public final class DozeServiceHost implements DozeHost {
         // Set the state to pulsing, so ScrimController will know what to do once we ask it to
         // execute the transition. The pulse callback will then be invoked when the scrims
         // are black, indicating that CentralSurfaces is ready to present the rest of the UI.
+        cancelPulseOutFade();
         mPulsing = true;
         mDozeScrimController.pulse(new PulseCallback() {
             @Override
@@ -501,6 +528,94 @@ public final class DozeServiceHost implements DozeHost {
         mAodDimInteractor.setWallpaperDimAmount(scrimOpacity);
     }
 
+    private void startPulseOutFade(long durationMs, Runnable onFinished) {
+        Assert.isMainThread();
+        cancelPulseOutFade();
+        int wakefulness = mWakefulnessLifecycle.getWakefulness();
+        if (!SceneContainerFlag.isEnabled()
+                || !mPulsing
+                || durationMs <= 0
+                || wakefulness == WAKEFULNESS_AWAKE
+                || wakefulness == WAKEFULNESS_WAKING) {
+            onFinished.run();
+            return;
+        }
+
+        final int generation = ++mPulseOutFadeGeneration;
+        final float startAlpha = Math.max(
+                mAodDimInteractor.getDimAmount(),
+                mAodDimInteractor.getPulseOutDimAmount());
+        if (startAlpha >= 1f) {
+            mAodDimInteractor.setPulseOutDimAmount(1f);
+            onFinished.run();
+            return;
+        }
+
+        final ValueAnimator animator = ValueAnimator.ofFloat(startAlpha, 1f);
+        animator.setDuration(durationMs);
+        animator.setInterpolator(PULSE_OUT_INTERPOLATOR);
+        animator.addUpdateListener(anim -> {
+            if (mPulseOutFadeGeneration == generation) {
+                mAodDimInteractor.setPulseOutDimAmount((float) anim.getAnimatedValue());
+            }
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            private boolean mCancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                mCancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mPulseOutAnimator == animator) {
+                    mPulseOutAnimator = null;
+                }
+                if (mCancelled || mPulseOutFadeGeneration != generation) {
+                    return;
+                }
+                mAodDimInteractor.setPulseOutDimAmount(1f);
+                // Wait for two vsyncs so the final opaque black frame commits before
+                // DozeMachine transitions the display to STATE_OFF.
+                final Choreographer choreographer = Choreographer.getInstance();
+                mPulseOutCompleteCallback = frameTimeNanos -> {
+                    if (mPulseOutFadeGeneration != generation) {
+                        return;
+                    }
+                    mPulseOutCompleteCallback = nextFrameTimeNanos -> {
+                        if (mPulseOutFadeGeneration != generation) {
+                            return;
+                        }
+                        mPulseOutCompleteCallback = null;
+                        onFinished.run();
+                    };
+                    choreographer.postFrameCallback(mPulseOutCompleteCallback);
+                };
+                choreographer.postFrameCallback(mPulseOutCompleteCallback);
+            }
+        });
+        mPulseOutAnimator = animator;
+        animator.start();
+    }
+
+    @Override
+    public void cancelPulseOutFade() {
+        mPulseOutFadeGeneration++;
+        if (mPulseOutAnimator != null) {
+            final ValueAnimator animator = mPulseOutAnimator;
+            mPulseOutAnimator = null;
+            animator.cancel();
+        }
+        if (mPulseOutCompleteCallback != null) {
+            Choreographer.getInstance().removeFrameCallback(mPulseOutCompleteCallback);
+            mPulseOutCompleteCallback = null;
+        }
+        if (SceneContainerFlag.isEnabled() && mAodDimInteractor.getPulseOutDimAmount() != 0f) {
+            mAodDimInteractor.setPulseOutDimAmount(0f);
+        }
+    }
+
     @Override
     public void prepareForGentleSleep(Runnable onDisplayOffCallback) {
         if (mPendingScreenOffCallback != null) {
@@ -553,9 +668,10 @@ public final class DozeServiceHost implements DozeHost {
         if (mPendingScreenOffCallback == null) {
             return;
         }
-        mPendingScreenOffCallback.run();
+        final Runnable callback = mPendingScreenOffCallback;
         mPendingScreenOffCallback = null;
         mHasPendingScreenOffCallbackChangeListener.onHasPendingScreenOffCallbackChanged(false);
+        callback.run();
     }
 
     boolean shouldAnimateWakeup() {

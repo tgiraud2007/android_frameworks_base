@@ -137,6 +137,9 @@ public class DozeScreenState implements DozeMachine.Part {
     public void transitionTo(DozeMachine.State oldState, DozeMachine.State newState) {
         int screenState = newState.screenState(mParameters);
         mDozeHost.cancelGentleSleep();
+        if (newState.isAlwaysOn()) {
+            mDozeHost.cancelPulseOutFade();
+        }
 
         if (newState == DozeMachine.State.FINISH) {
             // Make sure not to apply the screen state after DozeService was destroyed.

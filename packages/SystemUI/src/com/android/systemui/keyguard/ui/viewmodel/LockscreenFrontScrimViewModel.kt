@@ -26,6 +26,9 @@ constructor(private val aodDimInteractor: AodDimInteractor) {
     val alpha: Float
         get() = aodDimInteractor.dimAmount
 
+    val pulseOutAlpha: Float
+        get() = aodDimInteractor.pulseOutDimAmount
+
     @AssistedFactory
     interface Factory {
         fun create(): LockscreenFrontScrimViewModel

@@ -30,11 +30,18 @@ class AodDimInteractor @Inject constructor(private val repository: AodDimReposit
     val wallpaperDimAmount: Float
         get() = repository.wallpaperDimAmount
 
+    val pulseOutDimAmount: Float
+        get() = repository.pulseOutDimAmount
+
     fun setDimAmount(dimAmount: Float) {
         repository.dimAmount = dimAmount
     }
 
     fun setWallpaperDimAmount(dimAmount: Float) {
         repository.wallpaperDimAmount = dimAmount
+    }
+
+    fun setPulseOutDimAmount(dimAmount: Float) {
+        repository.pulseOutDimAmount = dimAmount
     }
 }

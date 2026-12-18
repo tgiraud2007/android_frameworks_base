@@ -29,4 +29,7 @@ class AodDimRepository @Inject constructor() {
 
     /** Dim to apply on top of AOD wallpaper. */
     var wallpaperDimAmount by mutableFloatStateOf(0f)
+
+    /** Direct front-scrim dim applied during short AOD pulse fade-out. */
+    var pulseOutDimAmount by mutableFloatStateOf(0f)
 }

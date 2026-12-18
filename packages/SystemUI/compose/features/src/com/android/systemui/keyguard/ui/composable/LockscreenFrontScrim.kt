@@ -31,5 +31,10 @@ import com.android.systemui.keyguard.ui.viewmodel.LockscreenFrontScrimViewModel
 @Composable
 fun LockscreenFrontScrim(viewModel: LockscreenFrontScrimViewModel, modifier: Modifier = Modifier) {
     val animatedAlpha: Float by animateFloatAsState(viewModel.alpha)
-    Box(modifier.fillMaxSize().graphicsLayer { alpha = animatedAlpha }.background(Color.Black))
+    Box(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = maxOf(animatedAlpha, viewModel.pulseOutAlpha) }
+            .background(Color.Black)
+    )
 }

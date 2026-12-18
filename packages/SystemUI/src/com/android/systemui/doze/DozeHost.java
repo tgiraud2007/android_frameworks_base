@@ -95,6 +95,11 @@ public interface DozeHost {
      */
     void cancelGentleSleep();
 
+    /**
+     * Cancel any active or completed short AOD pulse fade-out scrim before showing AOD UI.
+     */
+    default void cancelPulseOutFade() {}
+
     void onIgnoreTouchWhilePulsing(boolean ignore);
 
     /**

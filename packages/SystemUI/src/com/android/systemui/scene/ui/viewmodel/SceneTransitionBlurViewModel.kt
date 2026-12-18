@@ -45,6 +45,7 @@ import com.android.systemui.display.domain.interactor.FocusedDisplayInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState.AOD
+import com.android.systemui.keyguard.shared.model.KeyguardState.DOZING
 import com.android.systemui.keyguard.ui.transitions.BlurConfig
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.scene.shared.flag.DepthControllerCleanupFlag
@@ -52,6 +53,7 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.ShadeDisplaysInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
 import com.android.systemui.wallpapers.domain.interactor.WallpaperInteractor
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import com.android.systemui.window.logging.BlurLogger
@@ -126,7 +128,10 @@ constructor(
         wallpaperInteractor.wallpaperSupportsAmbientMode
             .flatMapLatest { supported ->
                 if (supported) {
-                    keyguardTransitionInteractor.transitionValue(AOD).map { it == 1f }
+                    anyOf(
+                        keyguardTransitionInteractor.transitionValue(AOD).map { it == 1f },
+                        keyguardTransitionInteractor.transitionValue(DOZING).map { it == 1f },
+                    )
                 } else {
                     flowOf(false)
                 }
