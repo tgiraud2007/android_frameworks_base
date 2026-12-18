@@ -23,6 +23,7 @@ import android.view.Display
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.util.lerp
 import com.android.compose.animation.scene.ContentKey
@@ -65,9 +66,12 @@ import javax.inject.Named
 import kotlin.collections.contains
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
@@ -153,6 +157,9 @@ constructor(
     var aodBlurRadius: Float by mutableFloatStateOf(0f)
         private set
 
+    /** Monotonic token read in Compose ObserveReads to re-apply ambient blur after surface recreation. */
+    private var ambientBlurReEmitCounter by mutableIntStateOf(0)
+
     /** Is brightness slider on shade being used */
     val isBrightnessMirrorShowing: Boolean by
         brightnessMirrorShowingInteractor.isShowing.hydratedStateOf(false)
@@ -179,6 +186,24 @@ constructor(
                         }
                         .collect { dozeAmount ->
                             aodBlurRadius = blurConfig.blurRadiusOfRatioForAod(dozeAmount)
+                        }
+                }
+                launch {
+                    wallpaperInteractor.wallpaperSupportsAmbientMode
+                        .flatMapLatest { ambientModeEnabled ->
+                            if (ambientModeEnabled) {
+                                merge(
+                                        keyguardTransitionInteractor.isFinishedIn(AOD),
+                                        keyguardTransitionInteractor.isFinishedIn(DOZING),
+                                        keyguardInteractor.isPulsing,
+                                    )
+                                    .filter { it }
+                            } else {
+                                emptyFlow()
+                            }
+                        }
+                        .collect {
+                            ambientBlurReEmitCounter = (ambientBlurReEmitCounter + 1) and Int.MAX_VALUE
                         }
                 }
             }
@@ -214,6 +239,11 @@ constructor(
 
         if (!isBlurCurrentlySupported) {
             return BlurEffect(0f, 1f)
+        }
+        // Observe re-emit counter so AOD/DOZING completion and pulse start re-apply blur if the
+        // window surface was recreated.
+        if (ambientBlurReEmitCounter < 0) {
+            return null
         }
 
         val blurRadius = computeBlurRadius(transitionState)

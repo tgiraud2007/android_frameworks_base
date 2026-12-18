@@ -95,6 +95,7 @@ class DefaultBlurChoreographer(
 ) : BlurChoreographer {
     private var wasUpdateScheduledForThisFrame = false
     private var lastScheduledBlurEffect = BlurEffect(radius = 0f, scale = 1.0f)
+    private var lastAppliedSurfaceLayerId = -1
     private var blurAppliedListener: BlurAppliedListener? = null
     private var registeredViewTreeObserver: ViewTreeObserver? = null
     private var retryBlurEffect: BlurEffect? = null
@@ -143,8 +144,16 @@ class DefaultBlurChoreographer(
     private val newFrameCallback =
         Choreographer.FrameCallback {
             wasUpdateScheduledForThisFrame = false
+            val viewRootImpl = rootView.viewRootImpl
+            val surfaceControl = viewRootImpl?.surfaceControl
+            lastAppliedSurfaceLayerId =
+                if (surfaceControl != null && surfaceControl.isValid) {
+                    surfaceControl.layerId
+                } else {
+                    -1
+                }
             blurUtils.applyBlur(
-                rootView.viewRootImpl,
+                viewRootImpl,
                 lastScheduledBlurEffect.radius.toInt(),
                 false,
                 lastScheduledBlurEffect.scale,
@@ -188,8 +197,17 @@ class DefaultBlurChoreographer(
             lastScheduledBlurEffect = blurEffect
             return
         } else if (SceneContainerFlag.isEnabled && lastScheduledBlurEffect == blurEffect) {
-            logger.logSkipApplyBlur(blurEffect, false, lastScheduledBlurEffect)
-            return
+            val surfaceControl = rootView.viewRootImpl?.surfaceControl
+            val currentLayerId =
+                if (surfaceControl != null && surfaceControl.isValid) {
+                    surfaceControl.layerId
+                } else {
+                    -1
+                }
+            if (currentLayerId != -1 && currentLayerId == lastAppliedSurfaceLayerId) {
+                logger.logSkipApplyBlur(blurEffect, false, lastScheduledBlurEffect)
+                return
+            }
         }
         TrackTracer.legacyInstantForGroup(traceTag, "preparedBlurRadius", newBlurRadius)
         lastScheduledBlurEffect = blurEffect
