@@ -39,6 +39,7 @@ val Kosmos.lightRevealScrimInteractor by
             Optional.of(fakeMinModeManager),
             { controlScreenOffInteractor },
             { biometricUnlockInteractor },
+            { keyguardInteractor },
             { sceneInteractor },
         )
     }

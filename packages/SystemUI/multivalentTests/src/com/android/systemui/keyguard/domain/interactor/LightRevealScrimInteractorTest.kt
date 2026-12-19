@@ -27,6 +27,7 @@ import com.android.systemui.keyguard.data.repository.MINMODE_REVEAL_DURATION
 import com.android.systemui.keyguard.data.repository.DEFAULT_REVEAL_EFFECT
 import com.android.systemui.keyguard.data.repository.FakeLightRevealScrimRepository
 import com.android.systemui.keyguard.data.repository.FakeLightRevealScrimRepository.RevealAnimatorRequest
+import com.android.systemui.keyguard.data.repository.fakeKeyguardRepository
 import com.android.systemui.keyguard.data.repository.fakeKeyguardTransitionRepository
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.keyguard.shared.model.TransitionState
@@ -197,6 +198,7 @@ class LightRevealScrimInteractorTest : SysuiTestCase() {
             val maxAlpha by collectLastValue(underTest.maxAlpha)
             assertThat(maxAlpha).isEqualTo(1f)
 
+            kosmos.fakeKeyguardRepository.setAodAvailable(true)
             underTest.setWallpaperSupportsAmbientMode(true)
             fakeLightRevealScrimRepository.useDarkWallpaperScrim.value = true
 
@@ -209,6 +211,7 @@ class LightRevealScrimInteractorTest : SysuiTestCase() {
             val maxAlpha by collectLastValue(underTest.maxAlpha)
             assertThat(maxAlpha).isEqualTo(1f)
 
+            kosmos.fakeKeyguardRepository.setAodAvailable(true)
             underTest.setWallpaperSupportsAmbientMode(true)
             fakeLightRevealScrimRepository.useDarkWallpaperScrim.value = false
 
@@ -220,6 +223,7 @@ class LightRevealScrimInteractorTest : SysuiTestCase() {
         kosmos.testScope.runTest {
             val maxAlpha by collectLastValue(underTest.maxAlpha)
 
+            kosmos.fakeKeyguardRepository.setAodAvailable(true)
             underTest.setWallpaperSupportsAmbientMode(true)
             fakeLightRevealScrimRepository.useDarkWallpaperScrim.value = true
 
